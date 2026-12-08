@@ -20,7 +20,7 @@ Custom music station mod, live **Navidrome / OpenSubsonic** bridge, in-game **Mu
 
 Grab the files from [GitHub Releases](https://github.com/SylveonaMx/Leonida-Custom-Radio/releases):
 
-### Option 1: Single-file Installer with Popup UI (Easiest)
+### Option 1: Single-file Installer with GTA VI Desktop UI (Easiest)
 
 Download `Leonida-Custom-Radio-install.sh`, make it executable, and run it:
 
@@ -30,11 +30,11 @@ chmod +x Leonida-Custom-Radio-install.sh
 ./Leonida-Custom-Radio-install.sh
 ```
 
-Running it pops up an easy setup wizard (`zenity` / `kdialog` / terminal fallback) that asks you for:
-1. **Game location** (`game_scarlett_master.exe` or game folder, saved cleanly as `LARP_GAME_EXE` in `~/.config/larp/linux.env`).
-2. **Larp / `larp-amd` folder** (auto-detects **`Larp v1.2.6+`** and **`larp-amd`**, keeping `v1.2.6` shaders intact so your GPU shader cache stays warm).
-3. **Which radio station(s) to replace** (`Radio On-U (0xc8402a6b)` ready out of the box, `ALL Stereo Stations (*)`, any detected `play.log` ID, or custom/calibrated IDs).
-4. **Music source** (connect Navidrome + bind a playlist, import a local music folder, or keep your existing music).
+Running it launches the **Leonida Custom Radio GTA VI / Vice City GTK4 setup window** (with `zenity` / `kdialog` / `whiptail` / terminal fallback) where you can configure everything in one place:
+1. **Game & Runner (`LARP_GAME_EXE`):** Auto-detects `game_scarlett_master.exe` and both **`Larp v1.2.6+`** and **`larp-amd`** installations, keeping `v1.2.6` shaders intact so your GPU shader cache stays warm.
+2. **Station Tuner:** Pick **`Radio On-U (0xc8402a6b)`**, toggle **`Override ALL Stereo Stations (*)`**, add custom hex IDs, or rescan `play.log` live for detected streams.
+3. **Music Source:** Connect **Navidrome / OpenSubsonic** (plus test connection & bind a default playlist) or import a local music folder.
+4. **Install & Launch Console:** Live progress, keybind card, and 1-click game launch.
 
 Or run non-interactively / script it via CLI flags:
 

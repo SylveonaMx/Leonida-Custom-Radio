@@ -21,6 +21,8 @@ NAVIDROME_USER=""
 NAVIDROME_PASS=""
 NAVIDROME_INSECURE=0
 IMPORT_PATH=""
+IMPORT_NORMALIZE=1
+IMPORT_SHUFFLE=1
 UI_PREF="auto"       # auto | gui | cli
 ASSUME_YES=0
 
@@ -59,8 +61,10 @@ Options:
   --navidrome-password <pw> Navidrome password (hashed to salted MD5, never stored plaintext)
   --insecure                Pass --insecure to Navidrome setup (self-signed TLS certs)
   --import <path>           Import a local music folder or .m3u playlist onto custom_1
-  --gui, --ui               Force graphical popup wizard
-  --cli, --no-ui            Disable graphical popups (terminal/CLI mode)
+  --normalize / --no-normalize  Enable/disable EBU R128 loudness norm on import
+  --shuffle / --no-shuffle  Shuffle imported tracks or preserve track order
+  --gui, --ui               Force graphical GTA VI setup UI (GTK4 / Zenity fallback)
+  --cli, --no-ui            Disable graphical UI (terminal/CLI mode)
   -y, --yes                 Non-interactive defaults (replaces Radio On-U on detected target)
   -h, --help                Show this help message
 EOF
@@ -127,6 +131,22 @@ while [[ $# -gt 0 ]]; do
     --import)
       IMPORT_PATH="${2:-}"
       shift 2
+      ;;
+    --normalize)
+      IMPORT_NORMALIZE=1
+      shift
+      ;;
+    --no-normalize)
+      IMPORT_NORMALIZE=0
+      shift
+      ;;
+    --shuffle)
+      IMPORT_SHUFFLE=1
+      shift
+      ;;
+    --no-shuffle)
+      IMPORT_SHUFFLE=0
+      shift
       ;;
     --gui|--ui)
       UI_PREF="gui"
@@ -429,6 +449,10 @@ detect_ui_backend() {
     has_display=1
   fi
   if [[ "$UI_PREF" != "cli" && "$has_display" -eq 1 ]]; then
+    if [[ -f "$PKG_DIR/payload/tools/installer-ui.py" ]] && python3 -c 'import gi; gi.require_version("Gtk","4.0"); gi.require_version("Adw","1")' >/dev/null 2>&1; then
+      UI_BACKEND="gtk4"
+      return
+    fi
     if command -v zenity >/dev/null 2>&1; then
       UI_BACKEND="zenity"
       return
@@ -1704,7 +1728,8 @@ $import_abs"
         imp_cmd+=(--no-shuffle)
       fi
     else
-      imp_cmd+=(--normalize --shuffle)
+      [[ "$IMPORT_NORMALIZE" -eq 1 ]] && imp_cmd+=(--normalize)
+      [[ "$IMPORT_SHUFFLE" -eq 1 ]] && imp_cmd+=(--shuffle) || imp_cmd+=(--no-shuffle)
     fi
     if ui_run_busy "Importing Local Music" "Converting tracks into 48 kHz Opus..." "${imp_cmd[@]}"; then
       SELECTED_MUSIC_SUMMARY="Local music imported from $(basename "$import_abs")"
@@ -1729,6 +1754,25 @@ ${UI_LAST_OUTPUT:-check ffmpeg installation}"
 # ==============================================================================
 RADIO_DIR="$(resolve_radio_dir)"
 detect_ui_backend
+
+if [[ "$UI_BACKEND" == "gtk4" ]]; then
+  ui_cmd=(
+    python3 "$PKG_DIR/payload/tools/installer-ui.py"
+    --pkg-dir "$PKG_DIR"
+    --radio-dir "$RADIO_DIR"
+    --env-file "$ENV_FILE"
+    --larp-home "$LARP_HOME_DEFAULT"
+  )
+  [[ -n "$TARGET_DIR" ]] && ui_cmd+=(--target "$TARGET_DIR")
+  [[ -n "$GAME_ARG" ]] && ui_cmd+=(--game "$GAME_ARG")
+  [[ -n "$STATION_ARG" ]] && ui_cmd+=(--station "$STATION_ARG")
+  [[ -n "$NAVIDROME_URL" ]] && ui_cmd+=(--navidrome "$NAVIDROME_URL")
+  [[ -n "$NAVIDROME_USER" ]] && ui_cmd+=(--navidrome-user "$NAVIDROME_USER")
+  [[ -n "$NAVIDROME_PASS" ]] && ui_cmd+=(--navidrome-password "$NAVIDROME_PASS")
+  [[ "$NAVIDROME_INSECURE" -eq 1 ]] && ui_cmd+=(--insecure)
+  [[ -n "$IMPORT_PATH" ]] && ui_cmd+=(--import-path "$IMPORT_PATH")
+  exec "${ui_cmd[@]}"
+fi
 
 if [[ "$UI_BACKEND" == "none" ]]; then
   if [[ -z "$TARGET_DIR" ]]; then
