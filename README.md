@@ -20,7 +20,7 @@ Custom music station mod, live **Navidrome / OpenSubsonic** bridge, in-game **Mu
 
 Grab the files from [GitHub Releases](https://github.com/SylveonaMx/Leonida-Custom-Radio/releases):
 
-### Option 1: Single-file Installer (Easiest)
+### Option 1: Single-file Installer with Popup UI (Easiest)
 
 Download `Leonida-Custom-Radio-install.sh`, make it executable, and run it:
 
@@ -30,10 +30,20 @@ chmod +x Leonida-Custom-Radio-install.sh
 ./Leonida-Custom-Radio-install.sh
 ```
 
-Or pass your `larp` / `larp-amd` directory explicitly:
+Running it pops up an easy setup wizard (`zenity` / `kdialog` / terminal fallback) that asks you for:
+1. **Game location** (`game_scarlett_master.exe` or game folder, saved cleanly as `LARP_GAME_EXE` in `~/.config/larp/linux.env`).
+2. **Larp / `larp-amd` folder** (auto-detects **`Larp v1.2.6+`** and **`larp-amd`**, keeping `v1.2.6` shaders intact so your GPU shader cache stays warm).
+3. **Which radio station(s) to replace** (`Radio On-U (0xc8402a6b)` ready out of the box, `ALL Stereo Stations (*)`, any detected `play.log` ID, or custom/calibrated IDs).
+4. **Music source** (connect Navidrome + bind a playlist, import a local music folder, or keep your existing music).
+
+Or run non-interactively / script it via CLI flags:
 
 ```bash
-./Leonida-Custom-Radio-install.sh --target /path/to/your/larp-folder
+./Leonida-Custom-Radio-install.sh \
+  --target /path/to/your/larp-folder \
+  --game /path/to/game_scarlett_master.exe \
+  --station "Radio On-U" \
+  -y
 ```
 
 ### Option 2: Extract `.tar.gz` or `.zip`
@@ -42,24 +52,24 @@ Or pass your `larp` / `larp-amd` directory explicitly:
 curl -fsSLO https://github.com/SylveonaMx/Leonida-Custom-Radio/releases/latest/download/Leonida-Custom-Radio.tar.gz
 tar -xzf Leonida-Custom-Radio.tar.gz
 cd Leonida-Custom-Radio
-./install.sh --target /path/to/your/larp-folder
+./install.sh
 ```
 
-*(You can also verify downloads with `Leonida-Custom-Radio.sha256`: `sha256sum -c Leonida-Custom-Radio.sha256`.)*
+*(Pass `--cli` for terminal prompts or `-y --target <dir> --station <name_or_id>` for scripted installs. Verify downloads with `Leonida-Custom-Radio.sha256`: `sha256sum -c Leonida-Custom-Radio.sha256`.)*
 
 ### Option 3: Source Checkout (`git clone` + build)
 
 ```bash
 git clone https://github.com/SylveonaMx/Leonida-Custom-Radio.git
 cd Leonida-Custom-Radio
-./install.sh --target /path/to/larp-amd --mode source --build
+./install.sh --target /path/to/Larp-or-larp-amd --mode source --build -y
 ```
 
 What `install.sh` does:
-1. Backs up existing `bin/larp.exe`, `bin/shader-replace/`, and `linux/run.sh` (`*.pre-custom-radio.bak`).
-2. Installs the Custom Radio runtime & shaders (or applies `payload/patches/0001-custom-radio-integration.patch` in source mode).
+1. Backs up existing `bin/larp.exe`, `bin/shader-replace/` (unless preserved), and `linux/run.sh` (`*.pre-custom-radio.bak`).
+2. Installs the matching Custom Radio runtime (`Larp v1.2.6` or `larp-amd`) — keeping existing `Larp v1.2.6` shaders intact by default (`--keep-shaders` / `--force-shaders`) — or applies `0002-custom-radio-v1.2.6.patch` / `0001-custom-radio-integration.patch` in source mode.
 3. Installs `tools/custom-radio.sh` and patches `linux/run.sh` so Proton mounts your radio folder (`PV_RW`) and runs the background Navidrome cache bridge while playing.
-4. Writes `~/.local/share/larp/custom_radio/stations.toml` mapped to **Radio On-U (`0xc8402a6b`)** and enables `LARP_CUSTOM_RADIO="1"` in `~/.config/larp/linux.env`.
+4. Saves your selected `LARP_GAME_EXE`, enables `LARP_CUSTOM_RADIO="1"` in `~/.config/larp/linux.env`, and writes your selected station replacement (`Radio On-U`, `*`, or custom IDs) to `~/.local/share/larp/custom_radio/stations.toml`.
 
 *(Note: For users updating from `VIctory-xmem-custom-radio` to `larp` / `larp-amd`, copy/link your playlists into `~/.local/share/larp/custom_radio/` or run `install.sh` directly.)*
 

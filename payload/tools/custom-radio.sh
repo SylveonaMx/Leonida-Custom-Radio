@@ -1368,7 +1368,13 @@ def cmd_navidrome(args: argparse.Namespace) -> None:
         salt = ""
         token = ""
         if not api_key:
-            password = args.password if args.password is not None else getpass.getpass("Password (never saved in plaintext): ")
+            password = (
+                args.password
+                if args.password is not None
+                else os.environ.get("CUSTOM_RADIO_NAVIDROME_PASSWORD")
+            )
+            if password is None:
+                password = getpass.getpass("Password (never saved in plaintext): ")
             salt = secrets.token_hex(6)
             token = hashlib.md5((password + salt).encode("utf-8")).hexdigest()
         cfg = {
