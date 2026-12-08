@@ -1,0 +1,8 @@
+# Prebuilt binaries and compiled shaders ship in GitHub Releases (kept out of git history)
+payload/bin/
+SHA256SUMS
+*.tar.gz
+*.zip
+*-install.sh
+*.sha256
+*.bak

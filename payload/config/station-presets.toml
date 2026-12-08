@@ -1,0 +1,100 @@
+# Station name -> ADAT ID presets under ~/.local/share/larp/custom_radio/.
+# Radio On-U is pre-mapped to 0xc8402a6b so installing this mod replaces Radio On-U by default.
+# Other station slots can be mapped via `./tools/custom-radio.sh calibrate`, `scan`, or `presets save`.
+
+[[preset]]
+name = "AfroBank FM"
+adat_ids = []
+
+[[preset]]
+name = "Back Country Radio"
+adat_ids = []
+
+[[preset]]
+name = "CircoLoco Records Radio"
+adat_ids = []
+
+[[preset]]
+name = "Cocoteo FM"
+adat_ids = []
+
+[[preset]]
+name = "Dirty South Classics"
+adat_ids = []
+
+[[preset]]
+name = "Emotion 98.3"
+adat_ids = []
+
+[[preset]]
+name = "Flash FM"
+adat_ids = []
+
+[[preset]]
+name = "Gloriana Blues Radio"
+adat_ids = []
+
+[[preset]]
+name = "Honey FM"
+adat_ids = []
+
+[[preset]]
+name = "Kaleidoscope FM"
+adat_ids = []
+
+[[preset]]
+name = "Leonida Jazz Radio"
+adat_ids = []
+
+[[preset]]
+name = "Radio La Ola"
+adat_ids = []
+
+[[preset]]
+name = "Radio On-U"
+note = "Default station replaced by Custom Music Mod"
+adat_ids = ["0xc8402a6b"]
+
+[[preset]]
+name = "Stockyard FM"
+adat_ids = []
+
+[[preset]]
+name = "Symphony FM"
+adat_ids = []
+
+[[preset]]
+name = "The Chamber 106.6"
+adat_ids = []
+
+[[preset]]
+name = "The Sniper of La Perle"
+adat_ids = []
+
+[[preset]]
+name = "The Vault Radio"
+adat_ids = []
+
+[[preset]]
+name = "The Wipe"
+adat_ids = []
+
+[[preset]]
+name = "V-Rock"
+adat_ids = []
+
+[[preset]]
+name = "Vice City FM"
+adat_ids = []
+
+[[preset]]
+name = "Vice City Rap Radio (VCRR)"
+adat_ids = []
+
+[[preset]]
+name = "WKTT"
+adat_ids = []
+
+[[preset]]
+name = "Worldwide FM"
+adat_ids = []

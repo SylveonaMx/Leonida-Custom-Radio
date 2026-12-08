@@ -1,0 +1,12 @@
+# Template for OpenSubsonic / Navidrome integration (~/.local/share/larp/custom_radio/navidrome.toml).
+# Do NOT fill passwords directly in this template. Instead run:
+#   ./tools/custom-radio.sh navidrome setup https://your-navidrome-server/
+# which authenticates via salted MD5 token (or api_key) and writes navidrome.toml with chmod 600.
+
+url = "https://music.example.com"
+user = "your_username"
+salt = ""
+token = ""
+api_key = ""
+bitrate = "192k"
+insecure = false

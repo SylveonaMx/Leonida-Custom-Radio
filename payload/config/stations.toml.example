@@ -1,0 +1,15 @@
+# Custom radio station manifest for larp (LARP_CUSTOM_RADIO=1).
+#
+# Replaces the in-game station: Radio On-U (ADAT ID 0xc8402a6b)
+# Managed by tools/custom-radio.sh (you can also edit this file manually).
+
+[[station]]
+name = "custom_1"
+folder = "station_1"
+shuffle = true
+# Radio On-U (continuous 99-block station broadcast ID):
+adat_ids = ["0xc8402a6b"]
+# To automatically bind a Navidrome playlist instead of (or in addition to) local tracks,
+# uncomment navidrome_playlist or run:
+#   ./tools/custom-radio.sh navidrome bind "Your Playlist" --station custom_1 --shuffle
+# navidrome_playlist = "Your Playlist"
