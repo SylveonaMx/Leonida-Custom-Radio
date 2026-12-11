@@ -29,7 +29,7 @@ Grab the files from [GitHub Releases](https://github.com/SylveonaMx/Leonida-Cust
 Download `Leonida-Custom-Radio-install.sh`, make it executable, and run it:
 
 ```bash
-curl -fsSLO https://github.com/SylveonaMx/Leonida-Custom-Radio/releases/latest/download/Leonida-Custom-Radio-install.sh
+curl -fsSLO https://github.com/SylveonaMx/Leonida-Custom-Radio/releases/download/v1.2.0/Leonida-Custom-Radio-install.sh
 chmod +x Leonida-Custom-Radio-install.sh
 ./Leonida-Custom-Radio-install.sh
 ```
@@ -53,7 +53,7 @@ Or run non-interactively / script it via CLI flags:
 ### Option 2: Extract `.tar.gz` or `.zip`
 
 ```bash
-curl -fsSLO https://github.com/SylveonaMx/Leonida-Custom-Radio/releases/latest/download/Leonida-Custom-Radio.tar.gz
+curl -fsSLO https://github.com/SylveonaMx/Leonida-Custom-Radio/releases/download/v1.2.0/Leonida-Custom-Radio.tar.gz
 tar -xzf Leonida-Custom-Radio.tar.gz
 cd Leonida-Custom-Radio
 ./install.sh
