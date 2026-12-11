@@ -1,8 +1,12 @@
 # Leonida Custom Radio
 
+> [!WARNING]
+> **W.I.P — Early Development:** Only **one** radio station can be swapped reliably out of the box right now (**Radio On-U**, `ADAT ID 0xc8402a6b`).  
+> This mod is still in early development and is currently **missing the `ADAT ID`s for the other stations** (multi-track stations store individual songs and DJ breaks across many separate ADAT IDs). If anyone wants to help find, verify, or submit ADAT IDs for more stations, **contributions are welcome!** See [Contributing Station ADAT IDs](#contributing-station-adat-ids) below.
+
 Custom music station mod, live **Navidrome / OpenSubsonic** bridge, in-game **Music Player**, and **16-band spectrum visualizer** for **`larp` / `larp-amd`** (Linux & Proton).
 
-> **Default Station Replaced:** Replaces **Radio On-U** (`ADAT ID 0xc8402a6b`) out of the box without modifying `audio.rpf` or touching copyrighted game assets. Every other station stays vanilla unless you bind additional stations yourself.
+> **Default Station Replaced:** Replaces **Radio On-U** (`ADAT ID 0xc8402a6b`) out of the box without modifying `audio.rpf` or touching copyrighted game assets. Every other station stays vanilla unless you bind `ADAT ID`s manually (or toggle `Override ALL (*)`).
 
 ---
 
@@ -32,7 +36,7 @@ chmod +x Leonida-Custom-Radio-install.sh
 
 Running it launches the **Leonida Custom Radio GTA VI / Vice City GTK4 setup window** (with `zenity` / `kdialog` / `whiptail` / terminal fallback) where you can configure everything in one place:
 1. **Game & Runner (`LARP_GAME_EXE`):** Auto-detects `game_scarlett_master.exe` and both **`Larp v1.2.6+`** and **`larp-amd`** installations, keeping `v1.2.6` shaders intact so your GPU shader cache stays warm.
-2. **Station Tuner:** Pick **`Radio On-U (0xc8402a6b)`**, toggle **`Override ALL Stereo Stations (*)`**, add custom hex IDs, or rescan `play.log` live for detected streams.
+2. **Station Tuner:** Pick **`Radio On-U (0xc8402a6b)`** (currently the only pre-mapped station), toggle **`Override ALL Stereo Stations (*)`** as a global override, enter custom hex IDs manually, or rescan `play.log` live for detected streams.
 3. **Music Source:** Connect **Navidrome / OpenSubsonic** (plus test connection & bind a default playlist) or import a local music folder.
 4. **Install & Launch Console:** Live progress, keybind card, and 1-click game launch.
 
@@ -153,20 +157,29 @@ Inside the open **Music Player**: `Up`/`Down` move, `Enter`/`Right` play or adju
 
 ---
 
-## Replacing Additional Stations or Customizing Options
+## Station Support & Contributing Station ADAT IDs
 
-Because **Radio On-U (`0xc8402a6b`)** is pre-mapped in `stations.toml` and `station-presets.toml`, everything works right away. To inspect or bind more stations later:
+Right now this project is **early-development W.I.P.** — **Radio On-U (`0xc8402a6b`)** is the **only individual station** pre-mapped and guaranteed to swap completely out of the box, because `Radio On-U` plays from a single continuous `ADAT` stream.
+
+All other multi-track stations are **missing their `ADAT ID`s** in `payload/config/station-presets.toml` (and split each song and DJ segment across separate ADAT IDs). You can still use **`Override ALL Stereo Stations (*)`** (`LARP_CUSTOM_RADIO_ALL="1"`) to override every radio stream at once, or manually scan/bind IDs yourself.
+
+### How to Contribute `ADAT ID`s
+
+If you'd like to help map the rest of the radio dial:
 
 ```bash
-# Inspect stereo ADAT IDs seen in ~/.local/share/larp/play.log:
+# Inspect stereo ADAT IDs logged to ~/.local/share/larp/play.log while switching stations:
 ./tools/custom-radio.sh scan
 
-# Or interactively label stations while switching dials in-game:
+# Or interactively label stations while cycling through stations in-game:
 ./tools/custom-radio.sh calibrate
 
-# Check current station configs & env state:
+# View your current bindings and presets:
 ./tools/custom-radio.sh list
+./tools/custom-radio.sh presets list
 ```
+
+You can submit a **Pull Request** updating [`payload/config/station-presets.toml`](payload/config/station-presets.toml) or open an **Issue** sharing verified station names + hex `ADAT ID`s (`0x...`) from your `play.log` / `calibrate` captures.
 
 ### Environment Variables (`~/.config/larp/linux.env`)
 
