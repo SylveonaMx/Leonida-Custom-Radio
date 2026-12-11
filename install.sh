@@ -1617,7 +1617,7 @@ PYEOF
 
 perform_core_install() {
   local radio_dir="$1"
-  mkdir -p "$TARGET_DIR/tools" "$radio_dir/station_1" "$radio_dir/cache" "$radio_dir/bridge"
+  mkdir -p "$TARGET_DIR/tools" "$radio_dir/station_1" "$radio_dir/cache" "$radio_dir/covers" "$radio_dir/bridge"
 
   if [[ "$MODE" == "source" ]]; then
     install_source_patch
@@ -1666,13 +1666,13 @@ ${UI_LAST_OUTPUT:-unknown error}"
     else
       SELECTED_MUSIC_SUMMARY="Navidrome ($NAVIDROME_URL)"
       # Let user optionally bind one of their synced playlists onto custom_1 right away.
-      if [[ "$UI_BACKEND" != "none" && -f "$radio_dir/library.toml" ]]; then
+      if [[ "$UI_BACKEND" != "none" && -f "$radio_dir/bridge/library.toml" ]]; then
         local -a pl_args=("__dynamic__" "Keep dynamic mode (pick playlists live with F3)" "Browse all synced playlists inside the in-game Music Player")
         local pl_key pl_label pl_desc
         while IFS=$'\t' read -r pl_key pl_label pl_desc; do
           [[ -n "$pl_key" ]] || continue
           pl_args+=("$pl_key" "$pl_label" "$pl_desc")
-        done < <(python3 - "$radio_dir/library.toml" <<'PYEOF'
+        done < <(python3 - "$radio_dir/bridge/library.toml" <<'PYEOF'
 import os, sys
 try:
     import tomllib
@@ -1683,7 +1683,7 @@ if not os.path.isfile(p):
     sys.exit(0)
 with open(p, "rb") as fh:
     data = tomllib.load(fh)
-for pl in data.get("playlist", []):
+for pl in data.get("playlists", []):
     kind = str(pl.get("kind", ""))
     if kind == "local":
         continue
@@ -1818,11 +1818,16 @@ if [[ "$MODE" == "auto" ]]; then
   fi
 fi
 
+STATION_ID_SUMMARY="none"
+if [[ -n "$SELECTED_STATION_IDS" ]]; then
+  STATION_ID_SUMMARY="$(python3 -c 'import sys; a=[x for x in sys.argv[1].split(",") if x]; print(", ".join(a) if len(a)<=4 else f"{len(a)} streams ({a[0]}, ...)")' "$SELECTED_STATION_IDS")"
+fi
+
 echo "=== Leonida Custom Radio Installer ==="
 echo "  Larp folder:      $TARGET_DIR ($SELECTED_VARIANT)"
 echo "  Install mode:     $MODE"
 echo "  Game executable:  ${SELECTED_GAME_EXE:-(unchanged)}"
-echo "  Replace station:  ${SELECTED_STATION_LABELS:-Custom} (all=$SELECTED_ALL_STATIONS, ids=${SELECTED_STATION_IDS:-none})"
+echo "  Replace station:  ${SELECTED_STATION_LABELS:-Custom} (all=$SELECTED_ALL_STATIONS, ids=$STATION_ID_SUMMARY)"
 echo "  Radio data dir:   $RADIO_DIR"
 echo "  Config file:      $ENV_FILE"
 
@@ -1843,7 +1848,7 @@ SUMMARY="Leonida Custom Radio installed cleanly!
 Larp folder: $TARGET_DIR ($SELECTED_VARIANT)
 Game location: ${SELECTED_GAME_EXE:-Uses path passed to ./linux/run.sh}
 Replaced station(s): ${SELECTED_STATION_LABELS:-Radio On-U}${ALL_NOTE}
-ADAT ID(s): ${SELECTED_STATION_IDS:-unmapped}
+ADAT ID(s): ${STATION_ID_SUMMARY:-unmapped}
 Music source: $SELECTED_MUSIC_SUMMARY
 
 In-Game Controls:

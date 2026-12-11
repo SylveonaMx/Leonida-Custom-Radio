@@ -505,6 +505,149 @@ def convert_one(
         raise
 
 
+COVER_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+COVER_BASENAMES = ("cover", "folder", "front", "artwork", "album")
+
+
+def normalize_cover_image(src_path: Path | None, raw_bytes: bytes | None, dst: Path) -> bool:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.is_file() and dst.stat().st_size > 64:
+        return True
+    tmp_in: Path | None = None
+    fd_out, tmp_out_name = tempfile.mkstemp(prefix=".cov.", suffix=".png", dir=str(dst.parent))
+    os.close(fd_out)
+    tmp_out = Path(tmp_out_name)
+    try:
+        in_path = src_path
+        if in_path is None and raw_bytes is not None:
+            fd_in, tmp_in_name = tempfile.mkstemp(prefix=".rawcov.", suffix=".img", dir=str(dst.parent))
+            os.close(fd_in)
+            tmp_in = Path(tmp_in_name)
+            tmp_in.write_bytes(raw_bytes)
+            in_path = tmp_in
+        if in_path is not None and shutil.which("ffmpeg") is not None:
+            proc = subprocess.run(
+                [
+                    "ffmpeg", "-y", "-v", "error", "-nostdin",
+                    "-i", str(in_path),
+                    "-frames:v", "1",
+                    "-vf", "crop='min(iw,ih):min(iw,ih)',scale=256:256:flags=lanczos",
+                    "-pix_fmt", "rgba",
+                    str(tmp_out),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            if proc.returncode == 0 and tmp_out.is_file() and tmp_out.stat().st_size > 64:
+                os.replace(tmp_out, dst)
+                return True
+        if raw_bytes is not None and raw_bytes.startswith(b"\x89PNG\r\n\x1a\n") and len(raw_bytes) <= 4 * 1024 * 1024:
+            tmp_out.write_bytes(raw_bytes)
+            os.replace(tmp_out, dst)
+            return True
+        if src_path is not None and src_path.suffix.lower() == ".png" and src_path.is_file():
+            data = src_path.read_bytes()
+            if data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) <= 4 * 1024 * 1024:
+                tmp_out.write_bytes(data)
+                os.replace(tmp_out, dst)
+                return True
+        return False
+    except Exception:
+        return False
+    finally:
+        if tmp_in is not None and tmp_in.exists():
+            tmp_in.unlink()
+        if tmp_out.exists():
+            tmp_out.unlink()
+
+
+def find_sidecar_cover(audio_src: Path) -> Path | None:
+    parent = audio_src.parent
+    for ext in COVER_IMAGE_EXTS:
+        cand = parent / f"{audio_src.stem}{ext}"
+        if cand.is_file():
+            return cand
+    for base in COVER_BASENAMES:
+        for ext in COVER_IMAGE_EXTS:
+            cand = parent / f"{base}{ext}"
+            if cand.is_file():
+                return cand
+    return None
+
+
+def extract_local_cover_art(src: Path, root: Path, override_cover: Path | None = None) -> str:
+    covers_dir = root / "covers"
+    covers_dir.mkdir(parents=True, exist_ok=True)
+    fd_tmp, tmp_png_name = tempfile.mkstemp(prefix=".extcov.", suffix=".png", dir=str(covers_dir))
+    os.close(fd_tmp)
+    tmp_png = Path(tmp_png_name)
+    try:
+        if override_cover is not None:
+            if not normalize_cover_image(override_cover, None, tmp_png):
+                return ""
+        else:
+            extracted = False
+            if shutil.which("ffmpeg") is not None and src.is_file():
+                proc = subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-v", "error", "-nostdin",
+                        "-i", str(src),
+                        "-map", "0:v:0",
+                        "-frames:v", "1",
+                        "-vf", "crop='min(iw,ih):min(iw,ih)',scale=256:256:flags=lanczos",
+                        "-pix_fmt", "rgba",
+                        str(tmp_png),
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                extracted = proc.returncode == 0 and tmp_png.is_file() and tmp_png.stat().st_size > 64
+            if not extracted:
+                sidecar = find_sidecar_cover(src)
+                if sidecar is None or not normalize_cover_image(sidecar, None, tmp_png):
+                    return ""
+        digest = hashlib.sha1(tmp_png.read_bytes()).hexdigest()[:16]
+        dst = covers_dir / f"loc_{digest}.png"
+        if dst.is_file() and dst.stat().st_size > 64:
+            return f"covers/{dst.name}"
+        os.replace(tmp_png, dst)
+        return f"covers/{dst.name}"
+    except Exception:
+        return ""
+    finally:
+        if tmp_png.exists():
+            tmp_png.unlink()
+
+
+def load_local_cover_map(root: Path) -> dict[str, str]:
+    path = root / "bridge" / "local-covers.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {str(k): str(v) for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
+    except Exception:
+        pass
+    return {}
+
+
+def save_local_cover_map(root: Path, mapping: dict[str, str]) -> None:
+    bridge_dir = root / "bridge"
+    bridge_dir.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".local-covers.", suffix=".json", dir=str(bridge_dir))
+    os.close(fd)
+    tmp = Path(tmp_name)
+    dst = bridge_dir / "local-covers.json"
+    try:
+        tmp.write_text(json.dumps(mapping, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(tmp, dst)
+    except Exception:
+        if tmp.exists():
+            tmp.unlink()
+        raise
+
+
 def parse_log_line(raw_line: str, line_no: int = 0) -> dict | None:
     clean = ANSI_RE.sub("", raw_line).rstrip("\r\n")
     m = LOG_LINE_RE.search(clean)
@@ -642,9 +785,31 @@ def cmd_import(args: argparse.Namespace) -> None:
     t0 = time.monotonic()
     total_bytes = 0
     errors: list[tuple[Path, str]] = []
+    override_cov = Path(args.cover).expanduser() if getattr(args, "cover", None) else None
+    extract_covers = not getattr(args, "no_covers", False)
+    cover_map = load_local_cover_map(root) if extract_covers else {}
+    imported_rels: dict[Path, str] = {
+        dst: (f"{folder_rel}/{dst.name}" if folder_rel != "." else dst.name)
+        for _, dst in plan
+    }
+
+    def import_worker(src_path: Path, dst_path: Path) -> tuple[Path, int, str]:
+        out_p, sz = convert_one(src_path, dst_path, args.format, args.bitrate, args.normalize)
+        cov_rel = ""
+        if extract_covers:
+            cov_rel = extract_cover_art_safe(src_path, root, override_cov)
+        return out_p, sz, cov_rel
+
+    def extract_cover_art_safe(src_path: Path, root_dir: Path, ov_cov: Path | None) -> str:
+        try:
+            return extract_local_cover_art(src_path, root_dir, ov_cov)
+        except Exception:
+            return ""
+
+    cover_hits = 0
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         future_map = {
-            pool.submit(convert_one, src, dst, args.format, args.bitrate, args.normalize): (src, dst)
+            pool.submit(import_worker, src, dst): (src, dst)
             for src, dst in plan
         }
         done_count = 0
@@ -652,12 +817,19 @@ def cmd_import(args: argparse.Namespace) -> None:
             src, dst = future_map[fut]
             done_count += 1
             try:
-                out_path, sz = fut.result()
+                out_path, sz, cov_rel = fut.result()
                 total_bytes += sz
-                print(f"  [{done_count}/{len(plan)}] {out_path.name} ({format_size(sz)})")
+                if cov_rel:
+                    cover_map[imported_rels[dst]] = cov_rel
+                    cover_hits += 1
+                cov_note = " +art" if cov_rel else ""
+                print(f"  [{done_count}/{len(plan)}] {out_path.name} ({format_size(sz)}{cov_note})")
             except Exception as exc:
                 errors.append((src, str(exc)))
                 print(f"  [FAIL] {src}: {exc}", file=sys.stderr)
+
+    if extract_covers and cover_map:
+        save_local_cover_map(root, cover_map)
 
     new_entry = {
         "name": station_name,
@@ -766,7 +938,19 @@ def cmd_bind(args: argparse.Namespace) -> None:
 
     new_ids: list[str] = []
     if args.adat_ids:
-        new_ids.extend(parse_adat_args(args.adat_ids))
+        presets_cache: list[dict] | None = None
+        for tok in args.adat_ids:
+            try:
+                new_ids.extend(parse_adat_args([tok]))
+            except ValueError:
+                if presets_cache is None:
+                    presets_cache = load_presets(root / "station-presets.toml")
+                p = find_preset(presets_cache, tok)
+                if not p["adat_ids"]:
+                    raise SystemExit(f"error: preset '{p['name']}' has no ADAT IDs mapped yet")
+                for a in p["adat_ids"]:
+                    if a not in new_ids:
+                        new_ids.append(a)
     if args.last:
         events = parse_log_events(args.log)
         candidates = [
@@ -823,7 +1007,8 @@ def cmd_bind(args: argparse.Namespace) -> None:
                 )
 
     manifest_path = save_stations(root, stations)
-    print(f"Updated '{st['name']}' in {manifest_path}: shuffle={st['shuffle']}, adat_ids={st['adat_ids']}")
+    id_summary = st["adat_ids"] if len(st["adat_ids"]) <= 4 else f"[{len(st['adat_ids'])} IDs: {st['adat_ids'][0]}, ...]"
+    print(f"Updated '{st['name']}' in {manifest_path}: shuffle={st['shuffle']}, adat_ids={id_summary}")
 
 
 def cmd_unbind(args: argparse.Namespace) -> None:
@@ -838,7 +1023,8 @@ def cmd_unbind(args: argparse.Namespace) -> None:
         targets = set(parse_adat_args(args.adat_ids))
         st["adat_ids"] = [a for a in st["adat_ids"] if a not in targets]
     manifest_path = save_stations(root, stations)
-    print(f"Updated '{st['name']}' in {manifest_path}: adat_ids={st['adat_ids']}")
+    id_summary = st["adat_ids"] if len(st["adat_ids"]) <= 4 else f"[{len(st['adat_ids'])} IDs: {st['adat_ids'][0]}, ...]"
+    print(f"Updated '{st['name']}' in {manifest_path}: adat_ids={id_summary}")
 
 
 def cmd_presets(args: argparse.Namespace) -> None:
@@ -854,7 +1040,13 @@ def cmd_presets(args: argparse.Namespace) -> None:
         print(f"{'Station Name':<30} {'ADAT IDs'}")
         print("-" * 72)
         for p in presets:
-            ids = ", ".join(p["adat_ids"]) if p["adat_ids"] else "(unmapped)"
+            adats = p["adat_ids"]
+            if not adats:
+                ids = "(unmapped)"
+            elif len(adats) <= 4:
+                ids = ", ".join(adats)
+            else:
+                ids = f"{len(adats)} IDs ({adats[0]}, ...)"
             note = f"  # {p['note']}" if p.get("note") else ""
             print(f"{p['name']:<30} {ids}{note}")
         return
@@ -1011,7 +1203,13 @@ def cmd_list(args: argparse.Namespace) -> None:
             if p.is_file() and p.suffix.lower() in {".opus", ".wav"}
         ]
         total_sz = sum(p.stat().st_size for p in tracks)
-        adats = ", ".join(st["adat_ids"]) if st["adat_ids"] else "(none)"
+        adats_list = st["adat_ids"]
+        if not adats_list:
+            adats = "(none)"
+        elif len(adats_list) <= 4:
+            adats = ", ".join(adats_list)
+        else:
+            adats = f"{len(adats_list)} IDs ({adats_list[0]}, ...)"
         print(f"\n[[station]] {st['name']}")
         print(f"  folder : {st['folder']} ({len(tracks)} track(s), {format_size(total_sz)})")
         print(f"  shuffle: {st['shuffle']}")
@@ -1148,12 +1346,62 @@ class SubsonicClient:
         with urllib.request.urlopen(req, context=self._ssl_context(), timeout=timeout) as resp:
             return resp.read()
 
+    def get_cover_art(self, cover_id: str, size: int = 256, timeout: float = 20.0) -> bytes:
+        return self.download_bytes("getCoverArt.view", {"id": cover_id, "size": size}, timeout=timeout)
+
 
 def load_navidrome_client(root: Path) -> SubsonicClient | None:
     cfg_path = root / "navidrome.toml"
     if not cfg_path.is_file():
         return None
     return SubsonicClient(parse_simple_kv_toml(cfg_path))
+
+
+def cover_rel_for_subsonic(cover_id: str) -> str:
+    cleaned = str(cover_id or "").strip()
+    if not cleaned:
+        return ""
+    return f"covers/nd_{safe_cache_name(cleaned)}.png"
+
+
+def cache_cover_art(root: Path, client: SubsonicClient, cover_id: str) -> str:
+    rel = cover_rel_for_subsonic(cover_id)
+    if not rel:
+        return ""
+    dst = root / rel
+    if dst.is_file() and dst.stat().st_size > 64:
+        return rel
+    try:
+        raw = client.get_cover_art(cover_id, size=256)
+    except Exception:
+        return ""
+    if raw and normalize_cover_image(None, raw, dst):
+        return rel
+    return ""
+
+
+def prefetch_playlist_covers(root: Path, client: SubsonicClient, playlists: list[dict], limit: int = 64) -> int:
+    seen: list[str] = []
+    for pl in playlists:
+        for cid in [pl.get("_cover_id", "")] + [tr.get("_cover_id", "") for tr in pl.get("tracks", [])]:
+            cid_str = str(cid or "").strip()
+            if cid_str and cid_str not in seen:
+                rel = cover_rel_for_subsonic(cid_str)
+                dst = root / rel
+                if not (dst.is_file() and dst.stat().st_size > 64):
+                    seen.append(cid_str)
+                    if len(seen) >= limit:
+                        break
+        if len(seen) >= limit:
+            break
+    if not seen:
+        return 0
+    done = 0
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for res in pool.map(lambda c: cache_cover_art(root, client, c), seen):
+            if res:
+                done += 1
+    return done
 
 
 def write_library_toml(root: Path, playlists: list[dict], navidrome_configured: bool) -> Path:
@@ -1170,6 +1418,8 @@ def write_library_toml(root: Path, playlists: list[dict], navidrome_configured: 
         lines.append(f"id = {quote_toml(pl['id'])}")
         lines.append(f"name = {quote_toml(pl['name'])}")
         lines.append(f"kind = {quote_toml(pl['kind'])}")
+        if pl.get("cover_art"):
+            lines.append(f"cover_art = {quote_toml(str(pl['cover_art']))}")
         lines.append("")
         for tr in pl.get("tracks", []):
             lines.append("[[playlists.tracks]]")
@@ -1179,6 +1429,8 @@ def write_library_toml(root: Path, playlists: list[dict], navidrome_configured: 
             lines.append(f"album = {quote_toml(str(tr.get('album', '')))}")
             lines.append(f"duration_sec = {int(tr.get('duration_sec', 0))}")
             lines.append(f"local_path = {quote_toml(str(tr.get('local_path', '')))}")
+            if tr.get("cover_art"):
+                lines.append(f"cover_art = {quote_toml(str(tr['cover_art']))}")
             lines.append("")
     fd, tmp_name = tempfile.mkstemp(prefix=".library.", suffix=".toml", dir=str(bridge_dir))
     os.close(fd)
@@ -1196,6 +1448,7 @@ def write_library_toml(root: Path, playlists: list[dict], navidrome_configured: 
 
 def song_to_library_entry(song: dict) -> dict:
     sid = str(song["id"])
+    cover_id = str(song.get("coverArt") or "").strip()
     return {
         "id": sid,
         "title": str(song.get("title") or sid),
@@ -1203,21 +1456,32 @@ def song_to_library_entry(song: dict) -> dict:
         "album": str(song.get("album") or ""),
         "duration_sec": int(song.get("duration") or 0),
         "local_path": f"cache/{safe_cache_name(sid)}.opus",
+        "cover_art": cover_rel_for_subsonic(cover_id),
+        "_cover_id": cover_id,
     }
 
 
-def sync_library_index(root: Path, fetch_navidrome: bool = True) -> tuple[Path, list[dict]]:
+def sync_library_index(root: Path, fetch_navidrome: bool = True, fetch_covers: bool = True) -> tuple[Path, list[dict]]:
     playlists: list[dict] = []
+    local_cover_map = load_local_cover_map(root)
     for st in load_stations(root):
         folder_rel = st["folder"]
         folder = root / folder_rel
         tracks: list[dict] = []
+        pl_cover = ""
         if folder.is_dir():
             for p in sorted(folder.iterdir()):
                 if not p.is_file() or p.suffix.lower() not in {".opus", ".wav"}:
                     continue
                 tag_title, tag_artist = read_opus_tags_meta(p) if p.suffix.lower() == ".opus" else (None, None)
                 rel = f"{folder_rel}/{p.name}" if folder_rel != "." else p.name
+                cov = local_cover_map.get(rel, "")
+                if not cov or not (root / cov).is_file():
+                    cov = extract_local_cover_art(p, root) if p.suffix.lower() == ".opus" else ""
+                    if cov:
+                        local_cover_map[rel] = cov
+                if cov and not pl_cover:
+                    pl_cover = cov
                 tracks.append({
                     "id": f"local:{st['name']}:{p.name}",
                     "title": tag_title or clean_track_display_title(p.stem),
@@ -1225,14 +1489,19 @@ def sync_library_index(root: Path, fetch_navidrome: bool = True) -> tuple[Path, 
                     "album": "",
                     "duration_sec": 0,
                     "local_path": rel,
+                    "cover_art": cov,
                 })
         if tracks:
             playlists.append({
                 "id": f"local:{st['name']}",
                 "name": st["name"],
                 "kind": "local",
+                "cover_art": pl_cover,
                 "tracks": tracks,
             })
+
+    if local_cover_map:
+        save_local_cover_map(root, local_cover_map)
 
     client = load_navidrome_client(root) if fetch_navidrome else None
     nav_ok = (root / "navidrome.toml").is_file()
@@ -1248,21 +1517,30 @@ def sync_library_index(root: Path, fetch_navidrome: bool = True) -> tuple[Path, 
             entries = detail.get("playlist", {}).get("entry", [])
             tracks = [song_to_library_entry(s) for s in entries]
             if tracks:
+                pl_cid = str(pl.get("coverArt") or "").strip()
+                pl_cov = cover_rel_for_subsonic(pl_cid) if pl_cid else next(
+                    (t.get("cover_art", "") for t in tracks if t.get("cover_art")),
+                    "",
+                )
                 playlists.append({
                     "id": f"nd:pl:{pid}",
                     "name": str(pl.get("name") or pid),
                     "kind": "navidrome",
+                    "cover_art": pl_cov,
+                    "_cover_id": pl_cid,
                     "tracks": tracks,
                 })
 
         starred_resp = client.get_json("getStarred2.view")
         starred_songs = starred_resp.get("starred2", {}).get("song", [])
         if starred_songs:
+            tracks = [song_to_library_entry(s) for s in starred_songs]
             playlists.append({
                 "id": "nd:starred",
                 "name": "Starred / Favorites",
                 "kind": "starred",
-                "tracks": [song_to_library_entry(s) for s in starred_songs],
+                "cover_art": next((t.get("cover_art", "") for t in tracks if t.get("cover_art")), ""),
+                "tracks": tracks,
             })
 
         alb_resp = client.get_json("getAlbumList2.view", {"type": "newest", "size": 20})
@@ -1274,12 +1552,26 @@ def sync_library_index(root: Path, fetch_navidrome: bool = True) -> tuple[Path, 
                 artist = str(alb.get("artist") or "")
                 aname = str(alb.get("name") or aid)
                 label = f"{artist} - {aname}" if artist else aname
+                alb_cid = str(alb.get("coverArt") or "").strip()
+                tracks = [song_to_library_entry(s) for s in songs]
+                alb_cov = cover_rel_for_subsonic(alb_cid) if alb_cid else next(
+                    (t.get("cover_art", "") for t in tracks if t.get("cover_art")),
+                    "",
+                )
                 playlists.append({
                     "id": f"nd:alb:{aid}",
                     "name": label,
                     "kind": "album",
-                    "tracks": [song_to_library_entry(s) for s in songs],
+                    "cover_art": alb_cov,
+                    "_cover_id": alb_cid,
+                    "tracks": tracks,
                 })
+
+        if fetch_covers:
+            try:
+                prefetch_playlist_covers(root, client, playlists, limit=64)
+            except Exception:
+                pass
 
     lib_path = write_library_toml(root, playlists, nav_ok)
     return lib_path, playlists
@@ -1289,6 +1581,9 @@ def cache_navidrome_track(root: Path, client: SubsonicClient, track: dict) -> Pa
     cache_dir = root / "cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
     tid = str(track["id"])
+    cover_id = str(track.get("_cover_id") or "").strip()
+    if cover_id:
+        cache_cover_art(root, client, cover_id)
     dst = cache_dir / f"{safe_cache_name(tid)}.opus"
     if dst.is_file() and dst.stat().st_size > 128:
         return dst
@@ -1555,6 +1850,20 @@ def cmd_bridge(args: argparse.Namespace) -> None:
             time.sleep(poll_s)
 
 
+def cmd_covers(args: argparse.Namespace) -> None:
+    root: Path = args.root
+    if args.covers_cmd == "sync":
+        client = load_navidrome_client(root)
+        lib_path, playlists = sync_library_index(root, fetch_navidrome=client is not None, fetch_covers=False)
+        nd_done = 0
+        if client is not None:
+            nd_done = prefetch_playlist_covers(root, client, playlists, limit=max(1, args.limit))
+            lib_path, playlists = sync_library_index(root, fetch_navidrome=False, fetch_covers=False)
+        cov_dir = root / "covers"
+        total_pngs = len(list(cov_dir.glob("*.png"))) if cov_dir.is_dir() else 0
+        print(f"Synced album art -> {lib_path} ({total_pngs} cached PNG cover(s); {nd_done} fetched from Navidrome).")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="tools/custom-radio.sh",
@@ -1579,9 +1888,16 @@ def build_parser() -> argparse.ArgumentParser:
     imp.add_argument("--all", action="store_true", help="bind '*' (override all stereo ADAT streams)")
     imp.add_argument("--replace-adats", action="store_true", help="replace existing station ADAT IDs instead of merging")
     imp.add_argument("--clear", action="store_true", help="remove existing tracks in the target station folder first")
+    imp.add_argument("--cover", help="optional image path (.png/.jpg/.webp) to apply as album art for imported tracks")
+    imp.add_argument("--no-covers", action="store_true", help="skip extracting/caching album cover art during import")
     imp.add_argument("--jobs", type=int, help="parallel ffmpeg jobs")
     imp.add_argument("--dry-run", action="store_true", help="print planned imports without converting")
     imp.add_argument("--no-enable", action="store_true", help="do not modify linux.env")
+
+    cov = sub.add_parser("covers", help="manage cached album art thumbnails (256x256 PNG under covers/)")
+    cov_sub = cov.add_subparsers(dest="covers_cmd", required=True)
+    cov_sync = cov_sub.add_parser("sync", help="extract local covers and fetch missing Navidrome album art")
+    cov_sync.add_argument("--limit", type=int, default=128, help="max uncached Navidrome covers to download (default: 128)")
 
     sc = sub.add_parser("scan", help="list observed stereo ADAT IDs from play.log")
     sc.add_argument("--log", type=Path, default=default_log_path(), help="path to larp log file")
@@ -1684,6 +2000,8 @@ def main() -> None:
         cmd_navidrome(args)
     elif args.cmd == "bridge":
         cmd_bridge(args)
+    elif args.cmd == "covers":
+        cmd_covers(args)
 
 
 if __name__ == "__main__":

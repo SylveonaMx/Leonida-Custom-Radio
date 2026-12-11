@@ -24,7 +24,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 import cairo  # noqa: E402
 
 
@@ -522,6 +522,15 @@ def scan_play_log_adats(play_log: Path) -> dict[str, int]:
     return candidates
 
 
+def format_adat_summary(adats: list[str], *, max_inline: int = 2) -> str:
+    """Format an ADAT hex ID list concisely so multi-track stations stay compact in UI."""
+    if not adats:
+        return "Scan in-game or pair with *"
+    if len(adats) <= max_inline:
+        return ", ".join(adats)
+    return f"{len(adats)} streams  •  {adats[0]}, …"
+
+
 def load_station_catalog(pkg_dir: Path, radio_dir: Path, larp_home: Path) -> tuple[list[PresetInfo], set[str]]:
     presets: list[PresetInfo] = []
     by_key: dict[str, PresetInfo] = {}
@@ -786,7 +795,10 @@ class ViceHeroBanner(Gtk.DrawingArea):
 
 class LeonidaInstallerApp(Adw.Application):
     def __init__(self, args: argparse.Namespace) -> None:
-        super().__init__(application_id="dev.sylveona.LeonidaCustomRadioSetup")
+        super().__init__(
+            application_id="dev.sylveona.LeonidaCustomRadioSetup",
+            flags=Gio.ApplicationFlags.NON_UNIQUE,
+        )
         self.args = args
         self.pkg_dir = Path(args.pkg_dir).resolve()
         self.env_file = Path(os.path.expanduser(args.env_file)).resolve()
@@ -1262,7 +1274,7 @@ class LeonidaInstallerApp(Adw.Application):
             top.append(pill)
             inner.append(top)
 
-            id_str = ", ".join(preset.adat_ids) if preset.adat_ids else "Scan in-game or pair with *"
+            id_str = format_adat_summary(preset.adat_ids)
             id_lbl = Gtk.Label(label=id_str)
             id_lbl.add_css_class("mono-hex" if preset.adat_ids else "mono-dim")
             id_lbl.set_halign(Gtk.Align.START)
@@ -1287,9 +1299,9 @@ class LeonidaInstallerApp(Adw.Application):
         mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         mode_row.set_homogeneous(True)
         modes = [
-            ("keep", "KEEP / CONFIG LATER", "Preserve existing tracks or Navidrome login"),
-            ("navidrome", "NAVIDROME / SYMFONIUM", "Live OpenSubsonic streaming & cache bridge"),
-            ("import", "LOCAL MUSIC FOLDER", "Import .mp3/.flac/.opus/.m3u to 48 kHz Opus"),
+            ("keep", "KEEP / CONFIG LATER", "Preserve existing tracks, album art, or Navidrome login"),
+            ("navidrome", "NAVIDROME / SYMFONIUM", "Live OpenSubsonic streaming, album art & cache bridge"),
+            ("import", "LOCAL MUSIC FOLDER", "Import .mp3/.flac/.opus/.m3u + embedded album art"),
         ]
         for mkey, mtitle, msub in modes:
             btn = Gtk.Button()
@@ -1641,7 +1653,8 @@ class LeonidaInstallerApp(Adw.Application):
             summary_items.append("ALL Stereo Stations (*)")
         summary = ", ".join(summary_items) if summary_items else "Radio On-U (0xc8402a6b)"
         if ids:
-            summary = f"{summary}  [{', '.join(ids)}]"
+            id_note = ", ".join(ids) if len(ids) <= 3 else f"{len(ids)} streams: {ids[0]}, …"
+            summary = f"{summary}  [{id_note}]"
         needs_warn = bool(unmapped) and not ids and not self.override_all
         return spec, summary, needs_warn
 

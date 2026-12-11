@@ -4,7 +4,7 @@
 > **W.I.P — Early Development:** Only **one** radio station can be swapped reliably out of the box right now (**Radio On-U**, `ADAT ID 0xc8402a6b`).  
 > This mod is still in early development and is currently **missing the `ADAT ID`s for the other stations** (multi-track stations store individual songs and DJ breaks across many separate ADAT IDs). If anyone wants to help find, verify, or submit ADAT IDs for more stations, **contributions are welcome!** See [Contributing Station ADAT IDs](#contributing-station-adat-ids) below.
 
-Custom music station mod, live **Navidrome / OpenSubsonic** bridge, in-game **Music Player**, and **16-band spectrum visualizer** for **`larp` / `larp-amd`** (Linux & Proton).
+Custom music station mod, live **Navidrome / OpenSubsonic** bridge, album art HUD, interactive **Music Player**, and **16-band spectrum visualizer** for **`larp` / `larp-amd`** (Linux & Proton).
 
 > **Default Station Replaced:** Replaces **Radio On-U** (`ADAT ID 0xc8402a6b`) out of the box without modifying `audio.rpf` or touching copyrighted game assets. Every other station stays vanilla unless you bind `ADAT ID`s manually (or toggle `Override ALL (*)`).
 
@@ -13,9 +13,13 @@ Custom music station mod, live **Navidrome / OpenSubsonic** bridge, in-game **Mu
 ## Features
 
 - **Non-destructive Radio On-U replacement (`0xc8402a6b`):** Intercepts DirectStorage `ADAT` reads from `audio.rpf` and substitutes stereo 48 kHz `f32` PCM cleanly on the fly.
-- **Navidrome / OpenSubsonic streaming (Symfonium-compatible):** Browse your playlists, starred favorites, and albums directly from inside the game. Tracks pre-cache into `.opus` via a background Proton bridge launched alongside `linux/run.sh`.
-- **Local Music Importer:** Batch-convert `.mp3`, `.flac`, `.ogg`, `.opus`, `.m4a`, `.aac`, `.wav`, or `.m3u`/`.m3u8` playlists into normalized 48 kHz `.opus` tracks.
-- **In-Game Music Player (`F3` / `Shift+F7`) & Now Playing HUD (`F4`):** Includes a real-time 16-band Goertzel spectrum analyzer, track/artist metadata tags, shuffle/pause/skip, and a live **Radio Volume (`0%`–`200%`)** slider over `-15 dBFS` broadcast RMS headroom.
+- **Album Art Everywhere (Navidrome & Local Music):**
+  - Fetches album/playlist cover art from Navidrome (`getCoverArt`) and extracts embedded or folder artwork from local `.mp3`/`.flac`/`.ogg`/`.opus`/`.m4a` tracks via `ffmpeg` (plus pure-Rust `METADATA_BLOCK_PICTURE` parsing for `.opus`).
+  - Decodes PNG covers in pure Rust (LRU cover cache) and renders rounded-square thumbnails inside both the **`F4` Now Playing HUD** and **`F3` Music Player** drawer.
+- **Navidrome / OpenSubsonic streaming (Symfonium-compatible):** Browse your playlists, starred favorites, and albums directly from inside the game. Tracks and artwork pre-cache via a background Proton bridge launched alongside `linux/run.sh`.
+- **ITU-R BS.1770-4 K-Weighted Loudness Normalization:** Pairs K-weighted stereo loudness leveling (`-15 dBFS` broadcast headroom) with `R128_TRACK_GAIN` / `REPLAYGAIN_TRACK_GAIN` calibration so bass-heavy masters and quiet tracks stay balanced from frame 1.
+- **Local Music Importer:** Batch-convert `.mp3`, `.flac`, `.ogg`, `.opus`, `.m4a`, `.aac`, `.wav`, or `.m3u`/`.m3u8` playlists into normalized 48 kHz `.opus` tracks (`--cover` supported).
+- **In-Game Music Player (`F3` / `Shift+F7`) & Now Playing HUD (`F4`):** Includes album art thumbnails, a real-time 16-band Goertzel spectrum analyzer, track/artist metadata tags, shuffle/pause/skip, and a live **Radio Volume (`0%`–`200%`)** slider.
 - **Zero-Interference Controller Support:** Works on Xbox and DualSense / DualShock 4 pads (`View + ...` chords and full gameplay masking while the player drawer is open).
 
 ---
@@ -29,7 +33,7 @@ Grab the files from [GitHub Releases](https://github.com/SylveonaMx/Leonida-Cust
 Download `Leonida-Custom-Radio-install.sh`, make it executable, and run it:
 
 ```bash
-curl -fsSLO https://github.com/SylveonaMx/Leonida-Custom-Radio/releases/download/v1.2.0/Leonida-Custom-Radio-install.sh
+curl -fsSLO https://github.com/SylveonaMx/Leonida-Custom-Radio/releases/download/v1.3.0/Leonida-Custom-Radio-install.sh
 chmod +x Leonida-Custom-Radio-install.sh
 ./Leonida-Custom-Radio-install.sh
 ```
@@ -53,7 +57,7 @@ Or run non-interactively / script it via CLI flags:
 ### Option 2: Extract `.tar.gz` or `.zip`
 
 ```bash
-curl -fsSLO https://github.com/SylveonaMx/Leonida-Custom-Radio/releases/download/v1.2.0/Leonida-Custom-Radio.tar.gz
+curl -fsSLO https://github.com/SylveonaMx/Leonida-Custom-Radio/releases/download/v1.3.0/Leonida-Custom-Radio.tar.gz
 tar -xzf Leonida-Custom-Radio.tar.gz
 cd Leonida-Custom-Radio
 ./install.sh
@@ -124,7 +128,13 @@ Common options:
 - `--normalize` — EBU R128 loudness normalization (`-14 LUFS`)
 - `--shuffle` / `--no-shuffle` — Shuffle order or preserve numbered track order
 - `--clear` — Replace existing tracks in `station_1/` before importing
+- `--cover <image>` / `--no-covers` — Supply custom square artwork or skip extracting embedded/folder cover art
 - `--format opus|wav` and `--bitrate 192k` — Output format/bitrate (`opus` default)
+
+To backfill album art PNGs (`covers/`) for already-imported tracks or synced Navidrome playlists:
+```bash
+./tools/custom-radio.sh covers sync
+```
 
 All imported `.opus`/`.wav` tracks also show up under **`[Local]`** in the in-game Music Player.
 
@@ -203,3 +213,10 @@ You can submit a **Pull Request** updating [`payload/config/station-presets.toml
 ```
 
 This restores backed-up `*.pre-custom-radio.bak` files and sets `LARP_CUSTOM_RADIO="0"` while keeping your playlists and Navidrome cache safe (add `--purge-config` to delete `~/.local/share/larp/custom_radio/` too).
+
+---
+
+## Credits & Inspirations
+
+- **`larp` / `larp-amd`:** D3D12.X / Xbox HLE runtime (`larpcity/larp`, `iceboerg00/larp-amd`).
+- **`GTA-VI-Spotify-Radio` by [`c4k3ss`](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) (MIT):** Inspired the LRU album-art caching architecture (`32`-cover bounded cache) and **ITU-R BS.1770-4 K-weighted loudness calibration** curve adopted in `custom_radio`.
